@@ -27,7 +27,7 @@ RUN cd pre-compiled \
   && rm -rf /root/.npm
 
 # Copy runner scripts
-COPY bin/run.sh bin/run-tests.sh bin/
+COPY bin/run.sh bin/run-tests.sh bin/build-program.sh bin/run-program.sh bin/run-program-tests.sh bin/
 RUN chmod +x bin/*.sh
 
 ENTRYPOINT ["/opt/test-runner/bin/run.sh"]

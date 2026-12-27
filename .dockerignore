@@ -15,3 +15,4 @@ pre-compiled/spago.lock
 .appends
 .gitignore
 .gitattributes
+program-tests/
