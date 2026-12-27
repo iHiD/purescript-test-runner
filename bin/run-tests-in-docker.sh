@@ -29,3 +29,17 @@ docker run \
     --workdir /opt/test-runner \
     --entrypoint /opt/test-runner/bin/run-tests.sh \
     exercism/test-runner
+golden_tests_exit_code=$?
+
+# Run the tests of bin/build-program.sh and bin/run-program.sh the same way.
+docker run \
+    --network none \
+    --read-only \
+    --mount type=bind,source="${base_dir}/program-tests",destination=/opt/test-runner/program-tests,readonly \
+    --mount type=tmpfs,destination=/tmp \
+    --workdir /opt/test-runner \
+    --entrypoint /opt/test-runner/bin/run-program-tests.sh \
+    exercism/test-runner
+program_tests_exit_code=$?
+
+exit $(( golden_tests_exit_code || program_tests_exit_code ))

@@ -17,6 +17,26 @@ To run a solution's test in the Docker container, do the following:
 [web-exercism]: https://exercism.io/
 
 
+## Run a program
+
+A caller that runs one program several times builds it once, so building and running are two scripts.
+
+`./bin/build-program.sh <program-dir>` compiles the PureScript modules in that folder, with `Main.purs` as the entry module, and leaves the JavaScript in the folder's `build/output` folder.
+It uses `purs` and the pre-compiled packages directly, without Spago, so a program can use every package that the image holds pre-compiled: the ones in `pre-compiled/spago.yaml` and the packages they depend on.
+If the program doesn't compile, the script prints each error with its file, line and column on the error output and exits with the compiler's exit code.
+It prints nothing if the program compiles, and leaves the compiler's warnings out, as a test run's results do.
+
+A library that needs the line its functions are named on can put `preprocess.mjs` in the folder.
+After the first build, the script runs it with the path of its copy of the code and the path of the compiler's output, then builds the copy again.
+
+`./bin/run-program.sh <program-dir>` runs the built `main` once with `node --enable-source-maps`.
+The caller sets `INTEROP_CALLS` and `INTEROP_REPLIES` to the paths of two named pipes before it starts the script.
+The program inherits them, and its library uses them to send each call to the caller and read the reply.
+The program's output, error output and exit code are its own.
+
+`./bin/run-tests-in-docker.sh` also runs `bin/run-program-tests.sh`, which builds and runs the programs in `program-tests/` with a stand-in for the caller.
+
+
 ## Design Goal and Implementation
 
 Due to the sandboxed environment we need to prepare everything we need in
