@@ -21,6 +21,10 @@ if [ $# != 1 ]; then
     exit 1
 fi
 
+if [ -n "${INTEROP_CALLS:-}" ]; then
+    printf '@launched\tprograms.stdout\n' > "${INTEROP_CALLS}"
+fi
+
 base_dir=$(builtin cd "${BASH_SOURCE%/*}/.." || exit; pwd)
 pre_compiled="${base_dir}/pre-compiled"
 program_dir=$(realpath "${1%/}") || exit 1
