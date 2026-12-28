@@ -1,0 +1,33 @@
+@launched	programs.stdout	programs.executed_lines
+program_started	0
+@line_started	20
+can_move	20
+@variable_changed	20	ahead	true
+@line_started	21
+@line_started	10
+@variable_changed	10	n	3
+@variable_changed	10	acc	0
+@line_started	10
+@variable_changed	10	n	2
+@variable_changed	10	acc	1
+@line_started	10
+@variable_changed	10	n	1
+@variable_changed	10	acc	2
+@line_started	10
+@variable_changed	10	n	0
+@variable_changed	10	acc	3
+@variable_changed	21	total	3
+@line_started	22
+@line_started	23
+@variable_changed	13	steps	2
+@line_started	14
+move	14
+@line_started	15
+@line_started	16
+@variable_changed	13	steps	1
+@line_started	14
+move	14
+@line_started	15
+@line_started	24
+turn_left	24
+@line_started	25

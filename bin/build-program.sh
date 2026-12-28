@@ -92,4 +92,39 @@ if [ -f "${program_dir}/preprocess.mjs" ]; then
     fi
 fi
 
+if [ ${exit_code} -ne 0 ]; then
+    exit ${exit_code}
+fi
+
+# trace-program/rewrite.mjs adds tracer calls to the copy of Main.purs without
+# moving any line, so that the program reports each line it runs and each name
+# it binds. If the traced copy doesn't compile, the rewrite runs once more and
+# leaves alone the lines the compiler named. If that copy doesn't compile
+# either, the program is built without the calls, and bin/run-program.sh
+# leaves programs.executed_lines out of its features.
+if [ -f traced ]; then
+    rm traced
+fi
+cp src/Main.purs Main.purs.before-trace
+cp "${base_dir}"/trace-program/WorldsTrace.purs "${base_dir}"/trace-program/WorldsTrace.js src/
+trace() {
+    cp Main.purs.before-trace src/Main.purs
+    node "${base_dir}/trace-program/rewrite.mjs" src output "$1" 2> /dev/null && build
+}
+if trace ""; then
+    if [ ${exit_code} -ne 0 ]; then
+        error_lines=$(jq -r '[.errors[] | select(.position) | .position.startLine] | unique | join(",")' <<< "${result}" 2> /dev/null)
+        trace "${error_lines}"
+    fi
+fi
+if [ ${exit_code} -eq 0 ] && grep -q '^import WorldsTrace ' src/Main.purs; then
+    touch traced
+else
+    cp Main.purs.before-trace src/Main.purs
+    rm src/WorldsTrace.purs src/WorldsTrace.js
+    rm -rf output/WorldsTrace
+    build
+    [ ${exit_code} -ne 0 ] && print_errors
+fi
+
 exit ${exit_code}

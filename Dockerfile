@@ -28,6 +28,7 @@ RUN cd pre-compiled \
 
 # Copy runner scripts
 COPY bin/run.sh bin/run-tests.sh bin/build-program.sh bin/run-program.sh bin/run-program-tests.sh bin/
+COPY trace-program trace-program/
 RUN chmod +x bin/*.sh
 
 ENTRYPOINT ["/opt/test-runner/bin/run.sh"]
