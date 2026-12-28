@@ -105,8 +105,13 @@ if [ -f stdout-per-line ]; then
 fi
 cp src/Main.purs Main.purs.before-stdout
 cp "${base_dir}"/stdout-per-line/WorldsStdout.purs "${base_dir}"/stdout-per-line/WorldsStdout.js src/
-node "${base_dir}/stdout-per-line/rewrite.mjs" src output 2> /dev/null && build
-if [ ${exit_code} -eq 0 ] && grep -q '^import WorldsStdout ' src/Main.purs; then
+node "${base_dir}/stdout-per-line/rewrite.mjs" src output 2> /dev/null
+rewrite_exit_code=$?
+if [ ${rewrite_exit_code} -eq 0 ] && cmp -s src/Main.purs Main.purs.before-stdout; then
+    # The code has no prints to change, so there is nothing to build again.
+    rm src/WorldsStdout.purs src/WorldsStdout.js
+    touch stdout-per-line
+elif [ ${rewrite_exit_code} -eq 0 ] && build && [ ${exit_code} -eq 0 ]; then
     touch stdout-per-line
 else
     cp Main.purs.before-stdout src/Main.purs
