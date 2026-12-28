@@ -22,7 +22,7 @@ if [ $# != 1 ]; then
 fi
 
 if [ -n "${INTEROP_CALLS:-}" ]; then
-    printf '@launched\tprograms.stdout\n' > "${INTEROP_CALLS}"
+    printf '@launched\tprograms.stdout\tprograms.structured_errors\n' > "${INTEROP_CALLS}"
 fi
 
 base_dir=$(builtin cd "${BASH_SOURCE%/*}/.." || exit; pwd)
@@ -73,6 +73,10 @@ print_errors() {
 build
 if [ ${exit_code} -ne 0 ]; then
     print_errors
+    # bin/compile-errors.mjs sends each error to the caller as an @error_raised event.
+    if [ -n "${INTEROP_CALLS:-}" ]; then
+        node "${base_dir}/bin/compile-errors.mjs" "${INTEROP_CALLS}" <<< "${result}"
+    fi
     exit ${exit_code}
 fi
 
