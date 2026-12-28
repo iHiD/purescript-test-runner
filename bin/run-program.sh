@@ -25,9 +25,10 @@ fi
 # the pipe until it closes also reads the program's calls.
 if [ -n "${INTEROP_CALLS:-}" ]; then
     exec 9> "${INTEROP_CALLS}"
-    printf '@launched\tprograms.stdout\n' >&9
+    printf '@launched\tprograms.stdout\tprograms.structured_errors\n' >&9
 fi
 
+base_dir=$(builtin cd "${BASH_SOURCE%/*}/.." || exit; pwd)
 cd "$1" || exit 1
 
 if [ ! -f build/output/Main/index.js ]; then
@@ -35,5 +36,5 @@ if [ ! -f build/output/Main/index.js ]; then
     exit 1
 fi
 
-exec node --enable-source-maps --input-type=module \
-    --eval 'import { main } from "./build/output/Main/index.js"; main();'
+# bin/run-program.mjs runs `main`, and sends an error that stops it as @error_raised.
+exec node --enable-source-maps "${base_dir}/bin/run-program.mjs" "${PWD}"

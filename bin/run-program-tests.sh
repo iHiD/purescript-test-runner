@@ -53,6 +53,13 @@ run_program() {
 
     wait "${program}"
     program_exit_code=$?
+    # The caller reads on until the program's end of the pipe closes, so it gets the
+    # events a program sends as it ends. A program that never opened the pipe leaves
+    # the caller waiting, so it is stopped after 2 seconds.
+    for _ in $(seq 20); do
+        kill -0 "${caller}" 2> /dev/null || break
+        sleep 0.1
+    done
     kill "${caller}" 2> /dev/null
     wait "${caller}" 2> /dev/null
 }
@@ -79,13 +86,20 @@ check "maze: output" "$(cat "${work_dir}/output")" "Finished"
 
 echo "maze: a failed call stops the program"
 run_program 'error\tYou walked into a wall'
-check "maze, failed call: calls" "$(tr '\n\t' ', ' < "${work_dir}/received")" "@launched programs.stdout,program_started 0,move 11,"
+check "maze, failed call: calls" "$(tr '\n\t' ', ' < "${work_dir}/received")" "@launched programs.stdout programs.structured_errors,program_started 0,move 11,"
 check "maze, failed call: exit code" "${program_exit_code}" 1
 
 echo "maze: a done reply ends the program"
 run_program 'done'
-check "maze, done: calls" "$(tr '\n\t' ', ' < "${work_dir}/received")" "@launched programs.stdout,program_started 0,move 11,"
+check "maze, done: calls" "$(tr '\n\t' ', ' < "${work_dir}/received")" "@launched programs.stdout programs.structured_errors,program_started 0,move 11,"
 check "maze, done: exit code" "${program_exit_code}" 0
+
+echo "crash: an error that stops the program is sent with its stack"
+build_program program-tests/crash
+check "crash: build exit code" "${build_exit_code}" 0
+run_program 'ok'
+check "crash: calls" "$(tail -n 3 "${work_dir}/received" | tr '\n\t' '| ')" "@error_raised runtime 12 Error too far file Main.purs|@error_frame_added 12 Main.purs check|@error_frame_added 18 Main.purs main|"
+check "crash: exit code" "${program_exit_code}" 1
 
 echo "does-not-compile: the compiler's error and exit code come back from the build"
 build_program program-tests/does-not-compile

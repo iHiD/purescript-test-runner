@@ -34,7 +34,19 @@ The caller sets `INTEROP_CALLS` and `INTEROP_REPLIES` to the paths of two named 
 The program inherits them, and its library uses them to send each call to the caller and read the reply.
 The program's output, error output and exit code are its own.
 
-`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's feature: `@launched`, then `programs.stdout`, separated by tabs.
+`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's features: `@launched`, then `programs.stdout` and `programs.structured_errors`, separated by tabs.
+
+### Structured errors
+
+`programs.structured_errors` in `@launched` says that the scripts send errors as events on the calls pipe.
+
+- If the code doesn't compile, `bin/compile-errors.mjs` sends one `@error_raised` for each error in the compiler's JSON, with the line, `file`, `start_column`, `end_line`, `end_column` and `raw`.
+  The type is the compiler's error code, such as `TypesDoNotUnify`.
+  `ErrorParsingModule` gives the kind `syntax`, and only that first error is sent. Any other code gives `compile`.
+- `bin/run-program.sh` runs `main` through `bin/run-program.mjs`.
+  If the program throws, it sends `@error_raised` with the kind `runtime`, the JavaScript error's name and message, and the line of the first `Main.purs` frame on the source-mapped stack.
+  Then it sends one `@error_frame_added` for each `Main.purs` frame, named by the top-level declaration that holds its line.
+  The source maps name the line that a function or a `do` block starts on, which can be a line or two above the statement that threw.
 
 `./bin/run-tests-in-docker.sh` also runs `bin/run-program-tests.sh`, which builds and runs the programs in `program-tests/` with a stand-in for the caller.
 
