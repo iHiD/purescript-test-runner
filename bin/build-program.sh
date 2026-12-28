@@ -92,4 +92,28 @@ if [ -f "${program_dir}/preprocess.mjs" ]; then
     fi
 fi
 
+if [ ${exit_code} -ne 0 ]; then
+    exit ${exit_code}
+fi
+
+# stdout-per-line/rewrite.mjs gives each print in the copy of Main.purs the line
+# it is on, without moving any line, and bin/run-program.sh sends each print as
+# @stdout_written. If the changed copy doesn't compile, the program is built
+# without it, and bin/run-program.sh leaves programs.stdout_per_line out of its features.
+if [ -f stdout-per-line ]; then
+    rm stdout-per-line
+fi
+cp src/Main.purs Main.purs.before-stdout
+cp "${base_dir}"/stdout-per-line/WorldsStdout.purs "${base_dir}"/stdout-per-line/WorldsStdout.js src/
+node "${base_dir}/stdout-per-line/rewrite.mjs" src output 2> /dev/null && build
+if [ ${exit_code} -eq 0 ] && grep -q '^import WorldsStdout ' src/Main.purs; then
+    touch stdout-per-line
+else
+    cp Main.purs.before-stdout src/Main.purs
+    rm src/WorldsStdout.purs src/WorldsStdout.js
+    rm -rf output/WorldsStdout
+    build
+    [ ${exit_code} -ne 0 ] && print_errors
+fi
+
 exit ${exit_code}

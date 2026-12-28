@@ -36,6 +36,17 @@ The program's output, error output and exit code are its own.
 
 `bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's feature: `@launched`, then `programs.stdout`, separated by tabs.
 
+### Stdout per line
+
+After those builds, the script gives each print in its copy of `Main.purs` the line it is on, with `stdout-per-line/rewrite.mjs`, and builds it again with `stdout-per-line/WorldsStdout.purs` and `WorldsStdout.js`.
+The rewrite finds each `log`, `logShow`, `info`, `infoShow`, `debug` and `debugShow` from `Effect.Console` or `Effect.Class.Console` in the first build's `corefn.json`, and turns `log "hi"` on line 7 into `(WorldsStdout.printAt 7 log) "hi"`, so no line moves.
+The line is the one that names the print, so a print inside a helper function gives the helper's line.
+
+`bin/run-program.sh` then adds `programs.stdout_per_line` to `@launched`, and loads `stdout-per-line/stdout.mjs` before the program.
+It sends each print as `@stdout_written` on the calls pipe, in place of standard output, so prints arrive in order with the world calls.
+A print with no line, such as one from a library, is sent with an empty line.
+If the changed copy doesn't compile, the program is built without it, and its prints go to standard output.
+
 `./bin/run-tests-in-docker.sh` also runs `bin/run-program-tests.sh`, which builds and runs the programs in `program-tests/` with a stand-in for the caller.
 
 

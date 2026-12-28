@@ -28,6 +28,7 @@ RUN cd pre-compiled \
 
 # Copy runner scripts
 COPY bin/run.sh bin/run-tests.sh bin/build-program.sh bin/run-program.sh bin/run-program-tests.sh bin/
+COPY stdout-per-line stdout-per-line/
 RUN chmod +x bin/*.sh
 
 ENTRYPOINT ["/opt/test-runner/bin/run.sh"]
