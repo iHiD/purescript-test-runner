@@ -86,16 +86,16 @@ echo "maze: comparing the calls to expected_calls.txt"
 run_program 'ok\ttrue'
 diff "${work_dir}/received" program-tests/maze/expected_calls.txt || exit_code=1
 check "maze: exit code" "${program_exit_code}" 0
-check "maze: output" "$(cat "${work_dir}/output")" "Finished"
+check "maze: output" "$(cat "${work_dir}/output")" ""
 
 echo "maze: a failed call stops the program"
 run_program 'error\tYou walked into a wall'
-check "maze, failed call: calls" "$(tr '\n\t' ', ' < "${work_dir}/received")" "@launched programs.stdout programs.executed_lines,program_started 0,@line_started 11,move 11,"
+check "maze, failed call: calls" "$(tr '\n\t' ', ' < "${work_dir}/received")" "@launched programs.stdout programs.structured_errors programs.executed_lines programs.stdout_per_line,program_started 0,@line_started 11,move 11,"
 check "maze, failed call: exit code" "${program_exit_code}" 1
 
 echo "maze: a done reply ends the program"
 run_program 'done'
-check "maze, done: calls" "$(tr '\n\t' ', ' < "${work_dir}/received")" "@launched programs.stdout programs.executed_lines,program_started 0,@line_started 11,move 11,"
+check "maze, done: calls" "$(tr '\n\t' ', ' < "${work_dir}/received")" "@launched programs.stdout programs.structured_errors programs.executed_lines programs.stdout_per_line,program_started 0,@line_started 11,move 11,"
 check "maze, done: exit code" "${program_exit_code}" 0
 
 echo "lines: the program reports each line it runs and each name it binds"
@@ -115,6 +115,30 @@ grep -q -- '-- at$' "${work_dir}/program/build/src/Main.purs" || {
 run_program 'ok\ttrue'
 diff "${work_dir}/received" program-tests/lines/expected_calls.txt || exit_code=1
 check "lines, commented preprocess: exit code" "${program_exit_code}" 0
+
+echo "crash: an error that stops the program is sent with its stack"
+build_program program-tests/crash
+check "crash: build exit code" "${build_exit_code}" 0
+run_program 'ok'
+check "crash: calls" "$(tail -n 3 "${work_dir}/received" | tr '\n\t' '| ')" "@error_raised runtime 13 Error too far file Main.purs|@error_frame_added 13 Main.purs check|@error_frame_added 18 Main.purs main|"
+check "crash: exit code" "${program_exit_code}" 1
+
+echo "prints: each print is sent with the line that names it"
+build_program program-tests/prints
+check "prints: build exit code" "${build_exit_code}" 0
+run_program 'ok'
+diff "${work_dir}/received" program-tests/prints/expected_calls.txt || exit_code=1
+check "prints: output" "$(cat "${work_dir}/output")" ""
+
+echo "prints, commented preprocess: a preprocess.mjs that changes more than names gives the same prints"
+build_program program-tests/prints program-tests/commented-preprocess/preprocess.mjs
+check "prints, commented preprocess: build exit code" "${build_exit_code}" 0
+grep -q -- '-- at$' "${work_dir}/program/build/src/Main.purs" || {
+    echo "prints, commented preprocess: the build didn't use the other preprocess.mjs"
+    exit_code=1
+}
+run_program 'ok'
+diff "${work_dir}/received" program-tests/prints/expected_calls.txt || exit_code=1
 
 echo "does-not-compile: the compiler's error and exit code come back from the build"
 build_program program-tests/does-not-compile

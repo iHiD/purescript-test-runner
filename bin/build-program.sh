@@ -22,7 +22,7 @@ if [ $# != 1 ]; then
 fi
 
 if [ -n "${INTEROP_CALLS:-}" ]; then
-    printf '@launched\tprograms.stdout\n' > "${INTEROP_CALLS}"
+    printf '@launched\tprograms.stdout\tprograms.structured_errors\n' > "${INTEROP_CALLS}"
 fi
 
 base_dir=$(builtin cd "${BASH_SOURCE%/*}/.." || exit; pwd)
@@ -73,6 +73,10 @@ print_errors() {
 build
 if [ ${exit_code} -ne 0 ]; then
     print_errors
+    # bin/compile-errors.mjs sends each error to the caller as an @error_raised event.
+    if [ -n "${INTEROP_CALLS:-}" ]; then
+        node "${base_dir}/bin/compile-errors.mjs" "${INTEROP_CALLS}" <<< "${result}"
+    fi
     exit ${exit_code}
 fi
 
@@ -140,11 +144,49 @@ build_traced() {
     fi
 }
 
-build_traced
+# stdout-per-line/rewrite.mjs gives each print in the copy of Main.purs the line
+# it is on, without moving any line, and bin/run-program.sh sends each print as
+# @stdout_written. If the changed copy doesn't compile, the program is built
+# without it, and bin/run-program.sh leaves programs.stdout_per_line out of its features.
+build_rewritten() {
+    if [ -f stdout-per-line ]; then
+        rm stdout-per-line
+    fi
+    cp src/Main.purs Main.purs.before-stdout
+    cp positions/Main/corefn.json corefn.before-stdout.json
+    cp "${base_dir}"/stdout-per-line/WorldsStdout.purs "${base_dir}"/stdout-per-line/WorldsStdout.js src/
+    stdout_changed=false
+    if node "${base_dir}/stdout-per-line/rewrite.mjs" src positions 2> /dev/null; then
+        if cmp -s src/Main.purs Main.purs.before-stdout; then
+            # The code has no prints to change.
+            rm src/WorldsStdout.purs src/WorldsStdout.js
+            touch stdout-per-line
+        elif positions; then
+            stdout_changed=true
+            touch stdout-per-line
+        fi
+    fi
+    if [ ! -f stdout-per-line ]; then
+        cp Main.purs.before-stdout src/Main.purs
+        cp corefn.before-stdout.json positions/Main/corefn.json
+        rm src/WorldsStdout.purs src/WorldsStdout.js
+    fi
+    build_traced
+    if [ ${exit_code} -ne 0 ] && ${stdout_changed}; then
+        rm stdout-per-line
+        cp Main.purs.before-stdout src/Main.purs
+        rm src/WorldsStdout.purs src/WorldsStdout.js
+        cp corefn.before-stdout.json positions/Main/corefn.json
+        rm -rf output/WorldsStdout
+        build_traced
+    fi
+}
+
+build_rewritten
 if [ ${exit_code} -ne 0 ] && ${preprocessed}; then
     cp Main.purs.as-written src/Main.purs
     cp corefn.as-written.json positions/Main/corefn.json
-    build_traced
+    build_rewritten
 fi
 [ ${exit_code} -ne 0 ] && print_errors
 

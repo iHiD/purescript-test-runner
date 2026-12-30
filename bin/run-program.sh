@@ -21,18 +21,25 @@ if [ $# != 1 ]; then
     exit 1
 fi
 
+base_dir=$(builtin cd "${BASH_SOURCE%/*}/.." || exit; pwd)
 cd "$1" || exit 1
 
 # The program inherits this open end of the calls pipe, so a caller that reads
-# the pipe until it closes also reads the program's calls. The tracer writes its
-# events to it. bin/build-program.sh leaves build/traced if the program it built reports its lines.
+# the pipe until it closes also reads the program's calls, and the tracer's events
+# and prints. bin/build-program.sh leaves build/traced if the program it built
+# reports its lines, and build/stdout-per-line if its prints know their lines.
+preload=()
 if [ -n "${INTEROP_CALLS:-}" ]; then
     exec 9> "${INTEROP_CALLS}"
+    features='programs.stdout\tprograms.structured_errors'
     if [ -f build/traced ]; then
-        printf '@launched\tprograms.stdout\tprograms.executed_lines\n' >&9
-    else
-        printf '@launched\tprograms.stdout\n' >&9
+        features="${features}\tprograms.executed_lines"
     fi
+    if [ -f build/stdout-per-line ]; then
+        features="${features}\tprograms.stdout_per_line"
+        preload=(--import "${base_dir}/stdout-per-line/stdout.mjs")
+    fi
+    printf "@launched\t${features}\n" >&9
 fi
 
 if [ ! -f build/output/Main/index.js ]; then
@@ -40,5 +47,5 @@ if [ ! -f build/output/Main/index.js ]; then
     exit 1
 fi
 
-exec node --enable-source-maps --input-type=module \
-    --eval 'import { main } from "./build/output/Main/index.js"; main();'
+# bin/run-program.mjs runs `main`, and sends an error that stops it as @error_raised.
+exec node --enable-source-maps "${preload[@]}" "${base_dir}/bin/run-program.mjs" "${PWD}"

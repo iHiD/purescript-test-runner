@@ -39,11 +39,24 @@ The caller sets `INTEROP_CALLS` and `INTEROP_REPLIES` to the paths of two named 
 The program inherits them, and its library uses them to send each call to the caller and read the reply.
 The program's output, error output and exit code are its own.
 
-`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's feature: `@launched`, then `programs.stdout`, separated by tabs.
+`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's features: `@launched`, then `programs.stdout` and `programs.structured_errors`, separated by tabs.
+
+### Structured errors
+
+`programs.structured_errors` in `@launched` says that the scripts send errors as events on the calls pipe.
+
+- If the code doesn't compile, `bin/compile-errors.mjs` sends one `@error_raised` for each error in the compiler's JSON, with the line, `file`, `start_column`, `end_line`, `end_column` and `raw`.
+  The type is the compiler's error code, such as `TypesDoNotUnify`.
+  `ErrorParsingModule` gives the kind `syntax`, and only that first error is sent. Any other code gives `compile`.
+- `bin/run-program.sh` runs `main` through `bin/run-program.mjs`.
+  If the program throws, it sends `@error_raised` with the kind `runtime`, the JavaScript error's name and message, and the line of the first `Main.purs` frame on the source-mapped stack.
+  Then it sends one `@error_frame_added` for each `Main.purs` frame, named by the top-level declaration that holds its line.
+  The source maps name the line that a function or a `do` block starts on, which can be a line or two above the statement that threw.
+  When the program reports its executed lines, the error has the tracer's last line instead, which is the statement that threw.
 
 ### Executed lines
 
-After `preprocess.mjs`, the script adds tracer calls to its copy of `Main.purs` with `trace-program/rewrite.mjs`, and builds it again with `trace-program/WorldsTrace.purs` and `WorldsTrace.js`.
+After `preprocess.mjs` and the rewrite of prints below, the script adds tracer calls to its copy of `Main.purs` with `trace-program/rewrite.mjs`, and builds it again with `trace-program/WorldsTrace.purs` and `WorldsTrace.js`.
 The rewrite finds each statement, binding and function body from the first build's `corefn.json`, and puts the calls into existing lines, so no line moves.
 `bin/run-program.sh` then adds `programs.executed_lines` to `@launched`, and the program sends these events on the calls pipe:
 
@@ -58,6 +71,17 @@ The rewrite finds each statement, binding and function body from the first build
 Code that runs as the module loads, such as a top-level value or a `let` at the start of `main`, isn't traced.
 If the traced copy doesn't compile, the script leaves alone the lines the compiler names and tries once more.
 If that fails too, it builds the program without tracer calls, and `@launched` leaves out `programs.executed_lines`.
+
+### Stdout per line
+
+After `preprocess.mjs`, the script gives each print in its copy of `Main.purs` the line it is on, with `stdout-per-line/rewrite.mjs`, and builds it again with `stdout-per-line/WorldsStdout.purs` and `WorldsStdout.js`.
+The rewrite finds each `log`, `logShow`, `info`, `infoShow`, `debug` and `debugShow` from `Effect.Console` or `Effect.Class.Console` in the first build's `corefn.json`, and turns `log "hi"` on line 7 into `(WorldsStdout.printAt 7 log) "hi"`, so no line moves.
+The line is the one that names the print, so a print inside a helper function gives the helper's line.
+
+`bin/run-program.sh` then adds `programs.stdout_per_line` to `@launched`, and loads `stdout-per-line/stdout.mjs` before the program.
+It sends each print as `@stdout_written` on the calls pipe, in place of standard output, so prints arrive in order with the world calls.
+A print with no line, such as one from a library, is sent with an empty line.
+If the changed copy doesn't compile, the program is built without it, and its prints go to standard output.
 
 `./bin/run-tests-in-docker.sh` also runs `bin/run-program-tests.sh`, which builds and runs the programs in `program-tests/` with a stand-in for the caller.
 
