@@ -1,8 +1,16 @@
-@launched	programs.stdout	programs.stdout_per_line
+@launched	programs.stdout	programs.structured_errors	programs.executed_lines	programs.stdout_per_line
 program_started	0
+@line_started	15
 @stdout_written	15	1\n
+@line_started	16
 move	16
+@line_started	17
+@line_started	11
+@variable_changed	11	name	"a"
 @stdout_written	11	Hi a\n
+@line_started	18
 @stdout_written	18	2\n
+@line_started	19
 @stdout_written	19	class\n
+@line_started	20
 @stdout_written	20	true\n

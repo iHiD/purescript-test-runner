@@ -74,10 +74,13 @@ const started = (n) => {
   if (linesSent >= LINE_LIMIT) {
     send("@lines_stopped", n);
     on = false;
+    globalThis.worldsTraceLine = undefined;
     return;
   }
   linesSent++;
   lastLine = n;
+  // bin/run-program.mjs gives a runtime error this line, which is exact, where the stack names the block's first line.
+  globalThis.worldsTraceLine = n;
   send("@line_started", n);
 };
 
