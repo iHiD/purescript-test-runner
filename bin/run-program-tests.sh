@@ -19,9 +19,13 @@ work_dir=$(mktemp -d)
 
 # Copies a program's folder to a place the build can write to, and builds it.
 # $1: program folder
+# $2: optional preprocess.mjs to use in place of the folder's
 build_program() {
     rm -rf "${work_dir}/program"
     cp -r "$1" "${work_dir}/program"
+    if [ -n "${2:-}" ]; then
+        cp "$2" "${work_dir}/program/preprocess.mjs"
+    fi
     bin/build-program.sh "${work_dir}/program" > "${work_dir}/build-output" 2>&1
     build_exit_code=$?
 }
@@ -53,6 +57,13 @@ run_program() {
 
     wait "${program}"
     program_exit_code=$?
+    # The caller reads on until the program's end of the pipe closes, so it gets the
+    # events a program sends as it ends. A program that never opened the pipe leaves
+    # the caller waiting, so it is stopped after 2 seconds.
+    for _ in $(seq 20); do
+        kill -0 "${caller}" 2> /dev/null || break
+        sleep 0.1
+    done
     kill "${caller}" 2> /dev/null
     wait "${caller}" 2> /dev/null
 }
@@ -75,17 +86,34 @@ echo "maze: comparing the calls to expected_calls.txt"
 run_program 'ok\ttrue'
 diff "${work_dir}/received" program-tests/maze/expected_calls.txt || exit_code=1
 check "maze: exit code" "${program_exit_code}" 0
-check "maze: output" "$(cat "${work_dir}/output")" "Finished"
+check "maze: output" "$(cat "${work_dir}/output")" ""
 
 echo "maze: a failed call stops the program"
 run_program 'error\tYou walked into a wall'
-check "maze, failed call: calls" "$(tr '\n\t' ', ' < "${work_dir}/received")" "@launched programs.stdout,program_started 0,move 11,"
+check "maze, failed call: calls" "$(tr '\n\t' ', ' < "${work_dir}/received")" "@launched programs.stdout programs.stdout_per_line,program_started 0,move 11,"
 check "maze, failed call: exit code" "${program_exit_code}" 1
 
 echo "maze: a done reply ends the program"
 run_program 'done'
-check "maze, done: calls" "$(tr '\n\t' ', ' < "${work_dir}/received")" "@launched programs.stdout,program_started 0,move 11,"
+check "maze, done: calls" "$(tr '\n\t' ', ' < "${work_dir}/received")" "@launched programs.stdout programs.stdout_per_line,program_started 0,move 11,"
 check "maze, done: exit code" "${program_exit_code}" 0
+
+echo "prints: each print is sent with the line that names it"
+build_program program-tests/prints
+check "prints: build exit code" "${build_exit_code}" 0
+run_program 'ok'
+diff "${work_dir}/received" program-tests/prints/expected_calls.txt || exit_code=1
+check "prints: output" "$(cat "${work_dir}/output")" ""
+
+echo "prints, commented preprocess: a preprocess.mjs that changes more than names gives the same prints"
+build_program program-tests/prints program-tests/commented-preprocess/preprocess.mjs
+check "prints, commented preprocess: build exit code" "${build_exit_code}" 0
+grep -q -- '-- at$' "${work_dir}/program/build/src/Main.purs" || {
+    echo "prints, commented preprocess: the build didn't use the other preprocess.mjs"
+    exit_code=1
+}
+run_program 'ok'
+diff "${work_dir}/received" program-tests/prints/expected_calls.txt || exit_code=1
 
 echo "does-not-compile: the compiler's error and exit code come back from the build"
 build_program program-tests/does-not-compile

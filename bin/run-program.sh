@@ -21,19 +21,27 @@ if [ $# != 1 ]; then
     exit 1
 fi
 
+base_dir=$(builtin cd "${BASH_SOURCE%/*}/.." || exit; pwd)
+cd "$1" || exit 1
+
 # The program inherits this open end of the calls pipe, so a caller that reads
-# the pipe until it closes also reads the program's calls.
+# the pipe until it closes also reads the program's calls, and its prints.
+# bin/build-program.sh leaves build/stdout-per-line if the prints of the program it built know their lines.
+preload=()
 if [ -n "${INTEROP_CALLS:-}" ]; then
     exec 9> "${INTEROP_CALLS}"
-    printf '@launched\tprograms.stdout\n' >&9
+    if [ -f build/stdout-per-line ]; then
+        printf '@launched\tprograms.stdout\tprograms.stdout_per_line\n' >&9
+        preload=(--import "${base_dir}/stdout-per-line/stdout.mjs")
+    else
+        printf '@launched\tprograms.stdout\n' >&9
+    fi
 fi
-
-cd "$1" || exit 1
 
 if [ ! -f build/output/Main/index.js ]; then
     echo "$1 has no built program. Run bin/build-program.sh first." >&2
     exit 1
 fi
 
-exec node --enable-source-maps --input-type=module \
+exec node --enable-source-maps "${preload[@]}" --input-type=module \
     --eval 'import { main } from "./build/output/Main/index.js"; main();'

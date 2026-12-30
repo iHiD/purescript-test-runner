@@ -1,0 +1,8 @@
+@launched	programs.stdout	programs.stdout_per_line
+program_started	0
+@stdout_written	15	1\n
+move	16
+@stdout_written	11	Hi a\n
+@stdout_written	18	2\n
+@stdout_written	19	class\n
+@stdout_written	20	true\n

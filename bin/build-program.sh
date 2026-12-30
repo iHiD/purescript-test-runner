@@ -76,20 +76,79 @@ if [ ${exit_code} -ne 0 ]; then
     exit ${exit_code}
 fi
 
+# Each rewrite below changes the copy of Main.purs without moving any line, and
+# finds the names it changes in the first build's corefn.json. After each one,
+# bin/positions.mjs moves the positions in that corefn.json to match the copy,
+# so the program is built only once more, with every rewrite. If the copy
+# changes in a way bin/positions.mjs can't follow, the copy is built to get
+# its own positions. The first build was of the code as it was written, so its
+# errors are the ones that were printed.
+cp src/Main.purs Main.purs.as-written
+cp output/Main/corefn.json corefn.as-written.json
+mkdir -p positions/Main
+cp corefn.as-written.json positions/Main/corefn.json
+positions() {
+    node "${base_dir}/bin/positions.mjs" Main.purs.as-written corefn.as-written.json src/Main.purs positions/Main/corefn.json 2> /dev/null && return 0
+    build
+    [ ${exit_code} -eq 0 ] && cp output/Main/corefn.json positions/Main/corefn.json
+}
+
 # PureScript gives a function no way to learn the line it was named on.
 # A library that needs the line can put preprocess.mjs in the folder.
-# It gets the path of the copy of the code and the path of the compiler's
-# output, and changes the copy, and the program is built again. The first
-# build was of the code as it was written, so its errors are the ones that
-# were printed. If the changed copy doesn't compile, the code as it was
-# written is built again.
+# It gets the path of the copy of the code and the path of a folder that
+# holds the compiler's Main/corefn.json for it, and changes the copy.
+# If the changed copy doesn't compile, the code as it was written is built.
+preprocessed=false
 if [ -f "${program_dir}/preprocess.mjs" ]; then
-    node "${program_dir}/preprocess.mjs" "${build_dir}/src" "${build_dir}/output" >&2 && build
-    if [ ${exit_code} -ne 0 ]; then
-        cp "${program_dir}/Main.purs" src/Main.purs
-        build
-        [ ${exit_code} -ne 0 ] && print_errors
+    if node "${program_dir}/preprocess.mjs" "${build_dir}/src" "${build_dir}/positions" >&2 && positions; then
+        preprocessed=true
+    else
+        cp Main.purs.as-written src/Main.purs
+        cp corefn.as-written.json positions/Main/corefn.json
     fi
 fi
+
+# stdout-per-line/rewrite.mjs gives each print in the copy of Main.purs the line
+# it is on, without moving any line, and bin/run-program.sh sends each print as
+# @stdout_written. If the changed copy doesn't compile, the program is built
+# without it, and bin/run-program.sh leaves programs.stdout_per_line out of its features.
+build_rewritten() {
+    if [ -f stdout-per-line ]; then
+        rm stdout-per-line
+    fi
+    cp src/Main.purs Main.purs.before-stdout
+    cp "${base_dir}"/stdout-per-line/WorldsStdout.purs "${base_dir}"/stdout-per-line/WorldsStdout.js src/
+    stdout_changed=false
+    if node "${base_dir}/stdout-per-line/rewrite.mjs" src positions 2> /dev/null; then
+        if cmp -s src/Main.purs Main.purs.before-stdout; then
+            # The code has no prints to change.
+            rm src/WorldsStdout.purs src/WorldsStdout.js
+            touch stdout-per-line
+        else
+            stdout_changed=true
+            touch stdout-per-line
+        fi
+    fi
+    if [ ! -f stdout-per-line ]; then
+        cp Main.purs.before-stdout src/Main.purs
+        rm src/WorldsStdout.purs src/WorldsStdout.js
+    fi
+    build
+    if [ ${exit_code} -ne 0 ] && ${stdout_changed}; then
+        rm stdout-per-line
+        cp Main.purs.before-stdout src/Main.purs
+        rm src/WorldsStdout.purs src/WorldsStdout.js
+        rm -rf output/WorldsStdout
+        build
+    fi
+}
+
+build_rewritten
+if [ ${exit_code} -ne 0 ] && ${preprocessed}; then
+    cp Main.purs.as-written src/Main.purs
+    cp corefn.as-written.json positions/Main/corefn.json
+    build_rewritten
+fi
+[ ${exit_code} -ne 0 ] && print_errors
 
 exit ${exit_code}

@@ -27,7 +27,12 @@ If the program doesn't compile, the script prints each error with its file, line
 It prints nothing if the program compiles, and leaves the compiler's warnings out, as a test run's results do.
 
 A library that needs the line its functions are named on can put `preprocess.mjs` in the folder.
-After the first build, the script runs it with the path of its copy of the code and the path of the compiler's output, then builds the copy again.
+After the first build, the script runs it with the path of its copy of the code and the path of a folder that holds the first build's `Main/corefn.json`, and the copy is built again with the rewrites below.
+
+Each rewrite keeps every line in place.
+After a rewrite that only puts names in brackets with a call in front of them, as `preprocess.mjs` does, `bin/positions.mjs` moves the positions in the first build's `corefn.json` to match the copy, so the next rewrite can read them without another build.
+The program is then built only twice: once as it was written, so that its errors are the student's own, and once with every rewrite.
+If a rewrite changes the copy in any other way, the script builds the copy to get its positions.
 
 `./bin/run-program.sh <program-dir>` runs the built `main` once with `node --enable-source-maps`.
 The caller sets `INTEROP_CALLS` and `INTEROP_REPLIES` to the paths of two named pipes before it starts the script.
@@ -35,6 +40,17 @@ The program inherits them, and its library uses them to send each call to the ca
 The program's output, error output and exit code are its own.
 
 `bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's feature: `@launched`, then `programs.stdout`, separated by tabs.
+
+### Stdout per line
+
+After `preprocess.mjs`, the script gives each print in its copy of `Main.purs` the line it is on, with `stdout-per-line/rewrite.mjs`, and builds it again with `stdout-per-line/WorldsStdout.purs` and `WorldsStdout.js`.
+The rewrite finds each `log`, `logShow`, `info`, `infoShow`, `debug` and `debugShow` from `Effect.Console` or `Effect.Class.Console` in the first build's `corefn.json`, and turns `log "hi"` on line 7 into `(WorldsStdout.printAt 7 log) "hi"`, so no line moves.
+The line is the one that names the print, so a print inside a helper function gives the helper's line.
+
+`bin/run-program.sh` then adds `programs.stdout_per_line` to `@launched`, and loads `stdout-per-line/stdout.mjs` before the program.
+It sends each print as `@stdout_written` on the calls pipe, in place of standard output, so prints arrive in order with the world calls.
+A print with no line, such as one from a library, is sent with an empty line.
+If the changed copy doesn't compile, the program is built without it, and its prints go to standard output.
 
 `./bin/run-tests-in-docker.sh` also runs `bin/run-program-tests.sh`, which builds and runs the programs in `program-tests/` with a stand-in for the caller.
 
