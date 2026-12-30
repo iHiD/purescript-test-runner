@@ -19,9 +19,13 @@ work_dir=$(mktemp -d)
 
 # Copies a program's folder to a place the build can write to, and builds it.
 # $1: program folder
+# $2: optional preprocess.mjs to use in place of the folder's
 build_program() {
     rm -rf "${work_dir}/program"
     cp -r "$1" "${work_dir}/program"
+    if [ -n "${2:-}" ]; then
+        cp "$2" "${work_dir}/program/preprocess.mjs"
+    fi
     bin/build-program.sh "${work_dir}/program" > "${work_dir}/build-output" 2>&1
     build_exit_code=$?
 }
@@ -100,6 +104,17 @@ check "lines: build exit code" "${build_exit_code}" 0
 run_program 'ok\ttrue'
 diff "${work_dir}/received" program-tests/lines/expected_calls.txt || exit_code=1
 check "lines: exit code" "${program_exit_code}" 0
+
+echo "lines, commented preprocess: a preprocess.mjs that changes more than names gives the same lines"
+build_program program-tests/lines program-tests/commented-preprocess/preprocess.mjs
+check "lines, commented preprocess: build exit code" "${build_exit_code}" 0
+grep -q -- '-- at$' "${work_dir}/program/build/src/Main.purs" || {
+    echo "lines, commented preprocess: the build didn't use the other preprocess.mjs"
+    exit_code=1
+}
+run_program 'ok\ttrue'
+diff "${work_dir}/received" program-tests/lines/expected_calls.txt || exit_code=1
+check "lines, commented preprocess: exit code" "${program_exit_code}" 0
 
 echo "does-not-compile: the compiler's error and exit code come back from the build"
 build_program program-tests/does-not-compile

@@ -76,24 +76,36 @@ if [ ${exit_code} -ne 0 ]; then
     exit ${exit_code}
 fi
 
+# Each rewrite below changes the copy of Main.purs without moving any line, and
+# finds the names it changes in the first build's corefn.json. After each one,
+# bin/positions.mjs moves the positions in that corefn.json to match the copy,
+# so the program is built only once more, with every rewrite. If the copy
+# changes in a way bin/positions.mjs can't follow, the copy is built to get
+# its own positions. The first build was of the code as it was written, so its
+# errors are the ones that were printed.
+cp src/Main.purs Main.purs.as-written
+cp output/Main/corefn.json corefn.as-written.json
+mkdir -p positions/Main
+cp corefn.as-written.json positions/Main/corefn.json
+positions() {
+    node "${base_dir}/bin/positions.mjs" Main.purs.as-written corefn.as-written.json src/Main.purs positions/Main/corefn.json 2> /dev/null && return 0
+    build
+    [ ${exit_code} -eq 0 ] && cp output/Main/corefn.json positions/Main/corefn.json
+}
+
 # PureScript gives a function no way to learn the line it was named on.
 # A library that needs the line can put preprocess.mjs in the folder.
-# It gets the path of the copy of the code and the path of the compiler's
-# output, and changes the copy, and the program is built again. The first
-# build was of the code as it was written, so its errors are the ones that
-# were printed. If the changed copy doesn't compile, the code as it was
-# written is built again.
+# It gets the path of the copy of the code and the path of a folder that
+# holds the compiler's Main/corefn.json for it, and changes the copy.
+# If the changed copy doesn't compile, the code as it was written is built.
+preprocessed=false
 if [ -f "${program_dir}/preprocess.mjs" ]; then
-    node "${program_dir}/preprocess.mjs" "${build_dir}/src" "${build_dir}/output" >&2 && build
-    if [ ${exit_code} -ne 0 ]; then
-        cp "${program_dir}/Main.purs" src/Main.purs
-        build
-        [ ${exit_code} -ne 0 ] && print_errors
+    if node "${program_dir}/preprocess.mjs" "${build_dir}/src" "${build_dir}/positions" >&2 && positions; then
+        preprocessed=true
+    else
+        cp Main.purs.as-written src/Main.purs
+        cp corefn.as-written.json positions/Main/corefn.json
     fi
-fi
-
-if [ ${exit_code} -ne 0 ]; then
-    exit ${exit_code}
 fi
 
 # trace-program/rewrite.mjs adds tracer calls to the copy of Main.purs without
@@ -102,29 +114,38 @@ fi
 # leaves alone the lines the compiler named. If that copy doesn't compile
 # either, the program is built without the calls, and bin/run-program.sh
 # leaves programs.executed_lines out of its features.
-if [ -f traced ]; then
-    rm traced
-fi
-cp src/Main.purs Main.purs.before-trace
-cp "${base_dir}"/trace-program/WorldsTrace.purs "${base_dir}"/trace-program/WorldsTrace.js src/
 trace() {
     cp Main.purs.before-trace src/Main.purs
-    node "${base_dir}/trace-program/rewrite.mjs" src output "$1" 2> /dev/null && build
+    node "${base_dir}/trace-program/rewrite.mjs" src positions "$1" 2> /dev/null && grep -q '^import WorldsTrace ' src/Main.purs
 }
-if trace ""; then
-    if [ ${exit_code} -ne 0 ]; then
-        error_lines=$(jq -r '[.errors[] | select(.position) | .position.startLine] | unique | join(",")' <<< "${result}" 2> /dev/null)
-        trace "${error_lines}"
+build_traced() {
+    if [ -f traced ]; then
+        rm traced
     fi
+    cp src/Main.purs Main.purs.before-trace
+    cp "${base_dir}"/trace-program/WorldsTrace.purs "${base_dir}"/trace-program/WorldsTrace.js src/
+    if trace ""; then
+        build
+        if [ ${exit_code} -ne 0 ]; then
+            error_lines=$(jq -r '[.errors[] | select(.position) | .position.startLine] | unique | join(",")' <<< "${result}" 2> /dev/null)
+            trace "${error_lines}" && build
+        fi
+        [ ${exit_code} -eq 0 ] && touch traced
+    fi
+    if [ ! -f traced ]; then
+        cp Main.purs.before-trace src/Main.purs
+        rm src/WorldsTrace.purs src/WorldsTrace.js
+        rm -rf output/WorldsTrace
+        build
+    fi
+}
+
+build_traced
+if [ ${exit_code} -ne 0 ] && ${preprocessed}; then
+    cp Main.purs.as-written src/Main.purs
+    cp corefn.as-written.json positions/Main/corefn.json
+    build_traced
 fi
-if [ ${exit_code} -eq 0 ] && grep -q '^import WorldsTrace ' src/Main.purs; then
-    touch traced
-else
-    cp Main.purs.before-trace src/Main.purs
-    rm src/WorldsTrace.purs src/WorldsTrace.js
-    rm -rf output/WorldsTrace
-    build
-    [ ${exit_code} -ne 0 ] && print_errors
-fi
+[ ${exit_code} -ne 0 ] && print_errors
 
 exit ${exit_code}

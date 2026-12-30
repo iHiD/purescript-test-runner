@@ -27,7 +27,12 @@ If the program doesn't compile, the script prints each error with its file, line
 It prints nothing if the program compiles, and leaves the compiler's warnings out, as a test run's results do.
 
 A library that needs the line its functions are named on can put `preprocess.mjs` in the folder.
-After the first build, the script runs it with the path of its copy of the code and the path of the compiler's output, then builds the copy again.
+After the first build, the script runs it with the path of its copy of the code and the path of a folder that holds the first build's `Main/corefn.json`, and the copy is built again with the rewrites below.
+
+Each rewrite keeps every line in place.
+After a rewrite that only puts names in brackets with a call in front of them, as `preprocess.mjs` does, `bin/positions.mjs` moves the positions in the first build's `corefn.json` to match the copy, so the next rewrite can read them without another build.
+The program is then built only twice: once as it was written, so that its errors are the student's own, and once with every rewrite.
+If a rewrite changes the copy in any other way, the script builds the copy to get its positions.
 
 `./bin/run-program.sh <program-dir>` runs the built `main` once with `node --enable-source-maps`.
 The caller sets `INTEROP_CALLS` and `INTEROP_REPLIES` to the paths of two named pipes before it starts the script.
@@ -38,7 +43,7 @@ The program's output, error output and exit code are its own.
 
 ### Executed lines
 
-After those builds, the script adds tracer calls to its copy of `Main.purs` with `trace-program/rewrite.mjs`, and builds it again with `trace-program/WorldsTrace.purs` and `WorldsTrace.js`.
+After `preprocess.mjs`, the script adds tracer calls to its copy of `Main.purs` with `trace-program/rewrite.mjs`, and builds it again with `trace-program/WorldsTrace.purs` and `WorldsTrace.js`.
 The rewrite finds each statement, binding and function body from the first build's `corefn.json`, and puts the calls into existing lines, so no line moves.
 `bin/run-program.sh` then adds `programs.executed_lines` to `@launched`, and the program sends these events on the calls pipe:
 
