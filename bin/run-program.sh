@@ -21,14 +21,19 @@ if [ $# != 1 ]; then
     exit 1
 fi
 
+cd "$1" || exit 1
+
 # The program inherits this open end of the calls pipe, so a caller that reads
-# the pipe until it closes also reads the program's calls.
+# the pipe until it closes also reads the program's calls. The tracer writes its
+# events to it. bin/build-program.sh leaves build/traced if the program it built reports its lines.
 if [ -n "${INTEROP_CALLS:-}" ]; then
     exec 9> "${INTEROP_CALLS}"
-    printf '@launched\tprograms.stdout\n' >&9
+    if [ -f build/traced ]; then
+        printf '@launched\tprograms.stdout\tprograms.executed_lines\n' >&9
+    else
+        printf '@launched\tprograms.stdout\n' >&9
+    fi
 fi
-
-cd "$1" || exit 1
 
 if [ ! -f build/output/Main/index.js ]; then
     echo "$1 has no built program. Run bin/build-program.sh first." >&2

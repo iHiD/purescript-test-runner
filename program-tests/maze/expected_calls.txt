@@ -1,6 +1,13 @@
-@launched	programs.stdout
+@launched	programs.stdout	programs.executed_lines
 program_started	0
+@line_started	11
 move	11
+@line_started	12
 turn_left	12
+@line_started	13
 can_move	13
+@variable_changed	13	ahead	true
+@line_started	14
+@line_started	15
 move	15
+@line_started	16
